@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
 
-import 'screens/onboarding/onboarding_screen.dart';
-import 'repositories/local_onboarding_repository.dart';
 import 'models/onboarding_data.dart';
+import 'repositories/local_onboarding_repository.dart';
+import 'repositories/onboarding_repository.dart';
+import 'screens/dashboard/dashboard_shell.dart';
+import 'screens/onboarding/onboarding_screen.dart';
+import 'theme/app_theme.dart';
 
 void main() {
   runApp(const MyApp());
@@ -11,80 +14,76 @@ void main() {
 class MyApp extends StatelessWidget {
   const MyApp({super.key});
 
-  // This widget is the root of your application.
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'Flutter Demo',
-      theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(seedColor: Colors.deepPurple),
-      ),
-      // Builder gives us a `context` that sits *inside* the Navigator
-      // MaterialApp creates, so Navigator.of(context) works below.
-      // (MyApp's own build(context) is a level too high for that.)
-      home: Builder(
-        builder: (context) {
-          return OnboardingScreen(
-            repository: LocalOnboardingRepository(),
-            onComplete: (OnboardingData data) {
-              debugPrint('Onboarding complete: ${data.artistName}');
-
-              Navigator.of(context).pushReplacement(
-                MaterialPageRoute(
-                  builder: (_) =>
-                      const MyHomePage(title: 'Flutter Demo Home Page'),
-                ),
-              );
-            },
-          );
-        },
-      ),
+      title: 'TribeBuilder',
+      debugShowCheckedModeBanner: false,
+      theme: AppTheme.theme,
+      home: const _AppRoot(),
     );
   }
 }
 
-class MyHomePage extends StatefulWidget {
-  const MyHomePage({super.key, required this.title});
-
-  final String title;
+/// Decides what to show: the onboarding walkthrough for a new user, or the
+/// dashboard once their setup has been saved.
+class _AppRoot extends StatefulWidget {
+  const _AppRoot();
 
   @override
-  State<MyHomePage> createState() => _MyHomePageState();
+  State<_AppRoot> createState() => _AppRootState();
 }
 
-class _MyHomePageState extends State<MyHomePage> {
-  int _counter = 0;
+class _AppRootState extends State<_AppRoot> {
+  // Swap for a remote repository when you have a real backend.
+  final OnboardingRepository _repository = LocalOnboardingRepository();
 
-  void _incrementCounter() {
+  OnboardingData? _profile;
+  bool _loading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadSavedProfile();
+  }
+
+  Future<void> _loadSavedProfile() async {
+    OnboardingData? saved;
+    try {
+      saved = await _repository.load();
+    } catch (_) {
+      saved = null; // unreadable save -> just run onboarding again
+    }
+    if (!mounted) return;
     setState(() {
-      _counter++;
+      _profile = saved;
+      _loading = false;
     });
+  }
+
+  Future<void> _resetOnboarding() async {
+    await _repository.clear();
+    if (!mounted) return;
+    setState(() => _profile = null);
   }
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        backgroundColor: Theme.of(context).colorScheme.inversePrimary,
-        title: Text(widget.title),
-      ),
-      body: Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            const Text('You have pushed the button this many times:'),
-            Text(
-              '$_counter',
-              style: Theme.of(context).textTheme.headlineMedium,
-            ),
-          ],
-        ),
-      ),
-      floatingActionButton: FloatingActionButton(
-        onPressed: _incrementCounter,
-        tooltip: 'Increment',
-        child: const Icon(Icons.add),
-      ),
+    if (_loading) {
+      return const Scaffold(body: Center(child: CircularProgressIndicator()));
+    }
+
+    final profile = _profile;
+    if (profile == null) {
+      return OnboardingScreen(
+        repository: _repository,
+        onComplete: (data) => setState(() => _profile = data),
+      );
+    }
+
+    return DashboardShell(
+      profile: profile,
+      onResetOnboarding: _resetOnboarding,
     );
   }
 }

@@ -2,6 +2,12 @@ import 'package:flutter/material.dart';
 
 import '../../models/onboarding_data.dart';
 import '../../repositories/onboarding_repository.dart';
+import '../../theme/app_colors.dart';
+import '../../widgets/action_buttons.dart';
+import '../../widgets/app_input.dart';
+import '../../widgets/gradient_header.dart';
+
+const String _headerTitle = 'TribeBuilder';
 
 class OnboardingScreen extends StatefulWidget {
   final OnboardingRepository repository;
@@ -24,6 +30,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   bool _isSaving = false;
 
   static const int _totalPages = 4;
+  static const List<String> _stepLabels = ['Name', 'Style', 'Platforms', 'AI'];
 
   final _nameController = TextEditingController();
   final _referencesController = TextEditingController();
@@ -37,12 +44,12 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     'Threads',
   ];
 
-  final List<String> _llmOptions = [
-    'Claude',
-    'GPT-4',
-    'Gemini',
-    'Llama',
-    'Other',
+  final List<_LlmOption> _llmOptions = const [
+    _LlmOption('Claude', Color(0xFFB45CFF)),
+    _LlmOption('GPT-4', Color(0xFF10A37F)),
+    _LlmOption('Gemini', Color(0xFF4285F4)),
+    _LlmOption('Llama', Color(0xFFF97316)),
+    _LlmOption('Other', Color(0xFF6B7280)),
   ];
 
   @override
@@ -71,7 +78,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   Future<void> _goNext() async {
     if (!_canGoNext || _isSaving) return;
 
-    _data.artistName = _nameController.text.trim();
+    _data.stageName = _nameController.text.trim();
     _data.writingStyleReferences = _referencesController.text.trim();
 
     if (_currentPage == _totalPages - 1) {
@@ -107,10 +114,18 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      backgroundColor: AppColors.background,
       body: SafeArea(
         child: Column(
           children: [
-            _buildProgressBar(),
+            GradientHeader(
+              title: _headerTitle,
+              onBack: _currentPage > 0 ? _goBack : null,
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(24, 20, 24, 8),
+              child: _StepIndicator(labels: _stepLabels, currentIndex: _currentPage),
+            ),
             Expanded(
               child: PageView(
                 controller: _pageController,
@@ -143,50 +158,134 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     );
   }
 
-  Widget _buildProgressBar() {
+  Widget _buildNavButtons() {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(24, 16, 24, 8),
+      padding: const EdgeInsets.fromLTRB(24, 8, 24, 24),
       child: Row(
-        children: List.generate(_totalPages, (i) {
-          final active = i <= _currentPage;
-          return Expanded(
-            child: Container(
-              margin: EdgeInsets.only(right: i == _totalPages - 1 ? 0 : 6),
-              height: 4,
-              decoration: BoxDecoration(
-                color: active
-                    ? Theme.of(context).colorScheme.primary
-                    : Theme.of(context).colorScheme.surfaceContainerHighest,
-                borderRadius: BorderRadius.circular(2),
-              ),
+        children: [
+          if (_currentPage > 0) ...[
+            TextButton(
+              onPressed: _isSaving ? null : _goBack,
+              child: const Text('Back', style: TextStyle(color: AppColors.textSecondary)),
             ),
-          );
-        }),
+            const SizedBox(width: 8),
+          ],
+          Expanded(
+            child: GradientButton(
+              label: _currentPage == _totalPages - 1 ? 'Get Started' : 'Next',
+              onPressed: _canGoNext && !_isSaving ? _goNext : null,
+              loading: _isSaving,
+            ),
+          ),
+        ],
       ),
     );
   }
+}
 
-  Widget _buildNavButtons() {
-    return Padding(
-      padding: const EdgeInsets.all(24),
-      child: Row(
-        children: [
-          if (_currentPage > 0)
-            TextButton(
-              onPressed: _isSaving ? null : _goBack,
-              child: const Text('Back'),
+/// Dot-and-line step progress indicator with labels underneath,
+/// matching the Voice / Tone / Phrase / Save pattern from the video.
+class _StepIndicator extends StatelessWidget {
+  final List<String> labels;
+  final int currentIndex;
+
+  const _StepIndicator({required this.labels, required this.currentIndex});
+
+  @override
+  Widget build(BuildContext context) {
+    final children = <Widget>[];
+    for (var i = 0; i < labels.length; i++) {
+      final isDone = i < currentIndex;
+      final isCurrent = i == currentIndex;
+
+      children.add(
+        Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 22,
+              height: 22,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: (isDone || isCurrent) ? AppColors.accentPurple : Colors.transparent,
+                border: Border.all(
+                  color: (isDone || isCurrent) ? AppColors.accentPurple : AppColors.surfaceBorder,
+                  width: 1.5,
+                ),
+              ),
+              child: isDone ? const Icon(Icons.check, size: 14, color: Colors.white) : null,
             ),
-          const Spacer(),
-          FilledButton(
-            onPressed: _canGoNext && !_isSaving ? _goNext : null,
-            child: _isSaving
-                ? const SizedBox(
-                    width: 18,
-                    height: 18,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
-                : Text(_currentPage == _totalPages - 1 ? 'Get Started' : 'Next'),
+            const SizedBox(height: 6),
+            Text(
+              labels[i],
+              style: TextStyle(
+                fontSize: 11,
+                fontWeight: isCurrent ? FontWeight.bold : FontWeight.normal,
+                color: isCurrent ? Colors.white : AppColors.textSecondary,
+              ),
+            ),
+          ],
+        ),
+      );
+
+      if (i != labels.length - 1) {
+        children.add(
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.only(bottom: 18),
+              child: Container(
+                height: 2,
+                color: i < currentIndex ? AppColors.accentPurple : AppColors.surfaceBorder,
+              ),
+            ),
           ),
+        );
+      }
+    }
+
+    return Row(children: children);
+  }
+}
+
+/// Shared layout for each step: purple overline label with underline
+/// accent, title, subtitle, then the page's content.
+class _PageScaffold extends StatelessWidget {
+  final String overline;
+  final String title;
+  final String subtitle;
+  final Widget child;
+
+  const _PageScaffold({
+    required this.overline,
+    required this.title,
+    required this.subtitle,
+    required this.child,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(24, 4, 24, 24),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            overline.toUpperCase(),
+            style: const TextStyle(
+              color: AppColors.accentPurple,
+              fontWeight: FontWeight.bold,
+              fontSize: 12,
+              letterSpacing: 0.6,
+            ),
+          ),
+          const SizedBox(height: 6),
+          Container(width: 28, height: 3, color: AppColors.accentPurple),
+          const SizedBox(height: 16),
+          Text(title, style: const TextStyle(color: Colors.white, fontSize: 21, fontWeight: FontWeight.bold)),
+          const SizedBox(height: 6),
+          Text(subtitle, style: const TextStyle(color: AppColors.textSecondary, fontSize: 13.5, height: 1.4)),
+          const SizedBox(height: 22),
+          child,
         ],
       ),
     );
@@ -202,17 +301,16 @@ class _ArtistNamePage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return _PageScaffold(
-      title: "What's the artist's name?",
+      overline: 'Stage Name',
+      title: "What's your stage name?",
       subtitle: "We'll use this to personalize everything going forward.",
       child: TextField(
         controller: controller,
         onChanged: (_) => onChanged(),
         autofocus: true,
+        style: const TextStyle(color: Colors.white),
         textCapitalization: TextCapitalization.words,
-        decoration: const InputDecoration(
-          hintText: 'Artist name',
-          border: OutlineInputBorder(),
-        ),
+        decoration: appFieldDecoration(hint: 'Stage name'),
       ),
     );
   }
@@ -227,18 +325,15 @@ class _WritingStylePage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return _PageScaffold(
+      overline: 'Voice / Writing Style',
       title: 'How does the artist write?',
-      subtitle:
-          'Paste sample lyrics, captions, or links to past work so we can match the voice.',
+      subtitle: 'Paste sample lyrics, captions, or links to past work so we can match the voice.',
       child: TextField(
         controller: controller,
         onChanged: (_) => onChanged(),
         maxLines: 8,
-        decoration: const InputDecoration(
-          hintText: 'Paste references or examples here...',
-          border: OutlineInputBorder(),
-          alignLabelWithHint: true,
-        ),
+        style: const TextStyle(color: Colors.white),
+        decoration: appFieldDecoration(hint: 'Describe who you are and how you sound...'),
       ),
     );
   }
@@ -258,17 +353,43 @@ class _SocialPlatformsPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return _PageScaffold(
+      overline: 'Connect Platforms',
       title: 'Which platforms do they use?',
-      subtitle: 'Select all that apply.',
+      subtitle: 'Link accounts to post directly. Select all that apply.',
       child: Wrap(
         spacing: 10,
         runSpacing: 10,
         children: platforms.map((platform) {
           final isSelected = selected.contains(platform);
-          return FilterChip(
-            label: Text(platform),
-            selected: isSelected,
-            onSelected: (_) => onToggle(platform),
+          return GestureDetector(
+            onTap: () => onToggle(platform),
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 150),
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+              decoration: BoxDecoration(
+                color: isSelected ? AppColors.accentPurple.withValues(alpha: 0.22) : Colors.transparent,
+                border: Border.all(
+                  color: isSelected ? AppColors.accentPurple : AppColors.surfaceBorder,
+                ),
+                borderRadius: BorderRadius.circular(20),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (isSelected) ...[
+                    const Icon(Icons.check, size: 14, color: AppColors.accentPurple),
+                    const SizedBox(width: 6),
+                  ],
+                  Text(
+                    platform,
+                    style: TextStyle(
+                      color: isSelected ? Colors.white : AppColors.textSecondary,
+                      fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
+                    ),
+                  ),
+                ],
+              ),
+            ),
           );
         }).toList(),
       ),
@@ -276,8 +397,14 @@ class _SocialPlatformsPage extends StatelessWidget {
   }
 }
 
+class _LlmOption {
+  final String name;
+  final Color color;
+  const _LlmOption(this.name, this.color);
+}
+
 class _LlmChoicePage extends StatelessWidget {
-  final List<String> options;
+  final List<_LlmOption> options;
   final String? selected;
   final void Function(String) onSelect;
 
@@ -290,58 +417,51 @@ class _LlmChoicePage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return _PageScaffold(
+      overline: 'Choose Your AI',
       title: 'Which LLM would you like to use?',
-      subtitle: 'You can change this later in settings.',
+      subtitle: 'This powers AI content creation. You can change this later in settings.',
       child: Column(
         children: options.map((option) {
-          final isSelected = selected == option;
-          return Card(
-            margin: const EdgeInsets.only(bottom: 10),
-            color: isSelected
-                ? Theme.of(context).colorScheme.primaryContainer
-                : null,
-            child: ListTile(
-              title: Text(option),
-              trailing: isSelected ? const Icon(Icons.check_circle) : null,
-              onTap: () => onSelect(option),
+          final isSelected = selected == option.name;
+          return GestureDetector(
+            onTap: () => onSelect(option.name),
+            child: Container(
+              margin: const EdgeInsets.only(bottom: 10),
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: AppColors.surface,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(
+                  color: isSelected ? AppColors.accentPurple : AppColors.surfaceBorder,
+                  width: isSelected ? 1.5 : 1,
+                ),
+              ),
+              child: Row(
+                children: [
+                  CircleAvatar(
+                    backgroundColor: option.color,
+                    radius: 16,
+                    child: Text(
+                      option.name.substring(0, 1),
+                      style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      option.name,
+                      style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600, fontSize: 15),
+                    ),
+                  ),
+                  Icon(
+                    isSelected ? Icons.check_circle : Icons.circle_outlined,
+                    color: isSelected ? AppColors.accentPurple : AppColors.surfaceBorder,
+                  ),
+                ],
+              ),
             ),
           );
         }).toList(),
-      ),
-    );
-  }
-}
-
-/// Shared layout wrapper so every step has consistent spacing/typography.
-class _PageScaffold extends StatelessWidget {
-  final String title;
-  final String subtitle;
-  final Widget child;
-
-  const _PageScaffold({
-    required this.title,
-    required this.subtitle,
-    required this.child,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return SingleChildScrollView(
-      padding: const EdgeInsets.all(24),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(title, style: Theme.of(context).textTheme.headlineSmall),
-          const SizedBox(height: 8),
-          Text(
-            subtitle,
-            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                  color: Theme.of(context).colorScheme.onSurfaceVariant,
-                ),
-          ),
-          const SizedBox(height: 24),
-          child,
-        ],
       ),
     );
   }

@@ -1,0 +1,112 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>BGTaskSchedulerPermittedIdentifiers</key>
+	<array>
+		<string>com.tribebuilder.business.scheduled-post-check</string>
+		<string>com.tribebuilder.business.batch-publish</string>
+	</array>
+	<key>CFBundleDevelopmentRegion</key>
+	<string>en</string>
+	<key>CFBundleDisplayName</key>
+	<string>TribeBuilder Business</string>
+	<key>CFBundleExecutable</key>
+	<string>$(EXECUTABLE_NAME)</string>
+	<key>CFBundleIdentifier</key>
+	<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+	<key>CFBundleInfoDictionaryVersion</key>
+	<string>6.0</string>
+	<key>CFBundleName</key>
+	<string>$(PRODUCT_NAME)</string>
+	<key>CFBundlePackageType</key>
+	<string>APPL</string>
+	<key>CFBundleShortVersionString</key>
+	<string>1.4.0</string>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>tribebuilder-business</string>
+			</array>
+		</dict>
+		<dict>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>msauth.com.tribebuilder.business</string>
+			</array>
+		</dict>
+		<dict>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>com.googleusercontent.apps.$(GOOGLE_CLIENT_ID_PREFIX)</string>
+			</array>
+		</dict>
+	</array>
+	<key>CFBundleVersion</key>
+	<string>55</string>
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
+	<key>LSRequiresIPhoneOS</key>
+	<true/>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>TribeBuilder Business uses your microphone to record voice notes that become AI-generated social media posts.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>TribeBuilder Business needs access to your photo library to upload images and videos for your social media posts.</string>
+	<key>NSFaceIDUsageDescription</key>
+	<string>TribeBuilder Business uses Face ID to lock the app so only you can access your connected accounts and content.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>TribeBuilder Business uses on-device speech recognition to transcribe your voice notes into text for content creation.</string>
+	<key>TBAzureAPIBaseURL</key>
+	<string>$(AZURE_API_BASE_URL)</string>
+	<key>TBEntraClientID</key>
+	<string>$(ENTRA_CLIENT_ID)</string>
+	<key>TBEntraTenantID</key>
+	<string>$(ENTRA_TENANT_ID)</string>
+	<key>TBGoogleClientID</key>
+	<string>$(GOOGLE_CLIENT_ID)</string>
+	<key>TBOAuthRedirectURI</key>
+	<string>$(OAUTH_HTTPS_REDIRECT_URI)</string>
+	<key>TBSpotifyClientID</key>
+	<string>$(SPOTIFY_CLIENT_ID)</string>
+	<key>TBSupabaseAnonKey</key>
+	<string>$(SUPABASE_ANON_KEY)</string>
+	<key>TBSupabaseURL</key>
+	<string>$(SUPABASE_URL)</string>
+	<key>TBTikTokClientKey</key>
+	<string>$(TIKTOK_CLIENT_KEY)</string>
+	<key>TBTikTokClientSecret</key>
+	<string>$(TIKTOK_CLIENT_SECRET)</string>
+	<key>TBTikTokMediaProxyDomain</key>
+	<string>$(TIKTOK_MEDIA_PROXY_DOMAIN)</string>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>fetch</string>
+		<string>processing</string>
+	</array>
+	<key>UILaunchStoryboardName</key>
+	<string>LaunchScreen</string>
+	<key>UIMainStoryboardFile</key>
+	<string></string>
+	<key>UIRequiredDeviceCapabilities</key>
+	<array>
+		<string>arm64</string>
+	</array>
+	<key>UIRequiresFullScreen</key>
+	<true/>
+	<key>UISupportedInterfaceOrientations</key>
+	<array>
+		<string>UIInterfaceOrientationPortrait</string>
+		<string>UIInterfaceOrientationLandscapeLeft</string>
+		<string>UIInterfaceOrientationLandscapeRight</string>
+	</array>
+	<key>UISupportedInterfaceOrientationsIPad</key>
+	<array>
+		<string>UIInterfaceOrientationPortrait</string>
+		<string>UIInterfaceOrientationPortraitUpsideDown</string>
+		<string>UIInterfaceOrientationLandscapeLeft</string>
+		<string>UIInterfaceOrientationLandscapeRight</string>
+	</array>
+</dict>
+</plist>

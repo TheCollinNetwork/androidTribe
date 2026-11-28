@@ -2,14 +2,16 @@ import 'package:flutter/material.dart';
 
 import '../../data/mock_data.dart';
 import '../../models/onboarding_data.dart';
+import '../../services/schedule_controller.dart';
 import '../../theme/app_colors.dart';
-import '../../utils/date_format.dart';
+import '../../utils/platforms.dart';
 import '../../widgets/app_card.dart';
 import '../../widgets/momentum_ring.dart';
 import '../../widgets/scheduled_post_tile.dart';
 import '../../widgets/screen_title.dart';
 import '../../widgets/section_label.dart';
 import '../../widgets/sparkline.dart';
+import '../schedule/schedule_sheets.dart';
 
 class DashboardTab extends StatelessWidget {
   final OnboardingData profile;
@@ -17,10 +19,30 @@ class DashboardTab extends StatelessWidget {
   /// Lets the checklist jump to another tab (e.g. More).
   final ValueChanged<int> onOpenTab;
 
+  /// Whether an API key is saved for the active AI provider.
+  final bool hasKey;
+
+  /// Opens the "Add your key" screen.
+  final VoidCallback onOpenKeys;
+
+  /// How many platforms have a complete set of keys saved.
+  final int connectedCount;
+
+  /// Opens the "Connected accounts" screen.
+  final VoidCallback onOpenAccounts;
+
+  /// Saved scheduled posts (shared with Calendar and Create).
+  final ScheduleController schedule;
+
   const DashboardTab({
     super.key,
     required this.profile,
     required this.onOpenTab,
+    required this.hasKey,
+    required this.onOpenKeys,
+    required this.connectedCount,
+    required this.onOpenAccounts,
+    required this.schedule,
   });
 
   String get _greeting {
@@ -35,29 +57,25 @@ class DashboardTab extends StatelessWidget {
     final stageName = profile.stageName.trim();
     final name = stageName.isEmpty ? 'there' : stageName;
 
-    final today = DateTime.now();
-    final queue = MockData.scheduledPosts()
-        .where((p) => isSameDay(p.time, today))
-        .toList()
-      ..sort((a, b) => a.time.compareTo(b.time));
-
-    // Done-state comes from what the user already told us in onboarding.
-    // "Add your key" has no screen yet, so it stays open.
+    // Done-state comes from what the user already set up.
     final steps = [
       _ChecklistStep(
         'Build your persona',
         'Teach TribeBuilder your voice',
         profile.writingStyleReferences.trim().isNotEmpty,
+        () => onOpenTab(4),
       ),
       _ChecklistStep(
         'Connect a platform',
         'Instagram, TikTok, YouTube',
-        profile.selectedPlatforms.isNotEmpty,
+        connectedCount > 0,
+        onOpenAccounts,
       ),
-      const _ChecklistStep(
+      _ChecklistStep(
         'Add your key',
         'Powers content creation',
-        false,
+        hasKey,
+        onOpenKeys,
       ),
     ];
     final doneCount = steps.where((s) => s.done).length;
@@ -74,11 +92,7 @@ class DashboardTab extends StatelessWidget {
         ),
         const SizedBox(height: 18),
         if (doneCount < steps.length) ...[
-          _GettingStartedCard(
-            steps: steps,
-            doneCount: doneCount,
-            onTap: () => onOpenTab(4),
-          ),
+          _GettingStartedCard(steps: steps, doneCount: doneCount),
           const SizedBox(height: 12),
         ],
         SizedBox(
@@ -93,22 +107,59 @@ class DashboardTab extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 22),
-        const SectionLabel("Today's queue"),
-        const SizedBox(height: 10),
-        if (queue.isEmpty)
-          const AppCard(
-            child: Text(
-              'Nothing scheduled today. Tap Create to make a post.',
-              style: TextStyle(color: AppColors.textSecondary, fontSize: 13),
-            ),
-          )
-        else
-          for (final post in queue)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 8),
-              child: ScheduledPostTile(post: post),
-            ),
+        _TodayQueue(profile: profile, schedule: schedule),
       ],
+    );
+  }
+}
+
+/// Posts scheduled for today. Tap one to edit, copy or share it.
+class _TodayQueue extends StatelessWidget {
+  final OnboardingData profile;
+  final ScheduleController schedule;
+
+  const _TodayQueue({required this.profile, required this.schedule});
+
+  @override
+  Widget build(BuildContext context) {
+    final platforms = orderedPlatforms(profile.selectedPlatforms);
+    return ListenableBuilder(
+      listenable: schedule,
+      builder: (context, _) {
+        final queue = schedule.postsOn(DateTime.now());
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const SectionLabel("Today's queue"),
+            const SizedBox(height: 10),
+            if (queue.isEmpty)
+              const AppCard(
+                child: Text(
+                  'Nothing scheduled today. Schedule a post from Create or Calendar.',
+                  style: TextStyle(
+                    color: AppColors.textSecondary,
+                    fontSize: 13,
+                    height: 1.4,
+                  ),
+                ),
+              )
+            else
+              for (final post in queue)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: ScheduledPostTile(
+                    post: post,
+                    onTap: () => showEditScheduledPost(
+                      context,
+                      controller: schedule,
+                      platforms: platforms,
+                      post: post,
+                    ),
+                  ),
+                ),
+          ],
+        );
+      },
     );
   }
 }
@@ -117,19 +168,18 @@ class _ChecklistStep {
   final String title;
   final String subtitle;
   final bool done;
+  final VoidCallback onTap;
 
-  const _ChecklistStep(this.title, this.subtitle, this.done);
+  _ChecklistStep(this.title, this.subtitle, this.done, this.onTap);
 }
 
 class _GettingStartedCard extends StatelessWidget {
   final List<_ChecklistStep> steps;
   final int doneCount;
-  final VoidCallback onTap;
 
   const _GettingStartedCard({
     required this.steps,
     required this.doneCount,
-    required this.onTap,
   });
 
   @override
@@ -151,7 +201,7 @@ class _GettingStartedCard extends StatelessWidget {
           const SizedBox(height: 6),
           for (final step in steps)
             InkWell(
-              onTap: onTap,
+              onTap: step.onTap,
               borderRadius: BorderRadius.circular(10),
               child: Padding(
                 padding: const EdgeInsets.symmetric(vertical: 9),

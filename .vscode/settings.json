@@ -1,3 +1,4 @@
 {
-    "cmake.sourceDirectory": "C:/Users/blupl/OneDrive/Documents/GitHub/tribebuilder/TribeBuilder-iOS/BusinessApp/androidtribe/linux"
+    "cmake.sourceDirectory": "C:/Users/blupl/OneDrive/Documents/GitHub/tribebuilder/TribeBuilder-iOS/BusinessApp/androidtribe/linux",
+    "cmake.ignoreCMakeListsMissing": true
 }

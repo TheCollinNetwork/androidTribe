@@ -1,10 +1,9 @@
 import 'package:flutter/material.dart';
 
 import 'models/onboarding_data.dart';
-import 'repositories/local_onboarding_repository.dart';
-import 'repositories/onboarding_repository.dart';
 import 'screens/dashboard/dashboard_shell.dart';
 import 'screens/onboarding/onboarding_screen.dart';
+import 'services/app_services.dart';
 import 'theme/app_theme.dart';
 
 void main() {
@@ -26,7 +25,8 @@ class MyApp extends StatelessWidget {
 }
 
 /// Decides what to show: the onboarding walkthrough for a new user, or the
-/// dashboard once their setup has been saved.
+/// dashboard once their setup has been saved. It also owns the app's
+/// services, so there is exactly one set of storage and network objects.
 class _AppRoot extends StatefulWidget {
   const _AppRoot();
 
@@ -35,8 +35,7 @@ class _AppRoot extends StatefulWidget {
 }
 
 class _AppRootState extends State<_AppRoot> {
-  // Swap for a remote repository when you have a real backend.
-  final OnboardingRepository _repository = LocalOnboardingRepository();
+  AppServices _services = AppServices.create();
 
   OnboardingData? _profile;
   bool _loading = true;
@@ -47,10 +46,16 @@ class _AppRootState extends State<_AppRoot> {
     _loadSavedProfile();
   }
 
+  @override
+  void dispose() {
+    _services.dispose();
+    super.dispose();
+  }
+
   Future<void> _loadSavedProfile() async {
     OnboardingData? saved;
     try {
-      saved = await _repository.load();
+      saved = await _services.onboarding.load();
     } catch (_) {
       saved = null; // unreadable save -> just run onboarding again
     }
@@ -61,10 +66,27 @@ class _AppRootState extends State<_AppRoot> {
     });
   }
 
+  /// Debug-only: forget the persona and run the walkthrough again.
   Future<void> _resetOnboarding() async {
-    await _repository.clear();
+    await _services.onboarding.clear();
     if (!mounted) return;
     setState(() => _profile = null);
+  }
+
+  /// Erases keys, persona, scheduled posts and settings from the device,
+  /// then starts over with fresh services. Throws if erasing failed, so the
+  /// Privacy screen can tell the user.
+  Future<void> _eraseAllData() async {
+    await _services.eraser.eraseAll();
+    if (!mounted) return;
+
+    final old = _services;
+    setState(() {
+      _services = AppServices.create();
+      _profile = null;
+    });
+    // Let the old screens finish rebuilding before their services close.
+    WidgetsBinding.instance.addPostFrameCallback((_) => old.dispose());
   }
 
   @override
@@ -76,14 +98,16 @@ class _AppRootState extends State<_AppRoot> {
     final profile = _profile;
     if (profile == null) {
       return OnboardingScreen(
-        repository: _repository,
+        repository: _services.onboarding,
         onComplete: (data) => setState(() => _profile = data),
       );
     }
 
     return DashboardShell(
       profile: profile,
+      services: _services,
       onResetOnboarding: _resetOnboarding,
+      onEraseAllData: _eraseAllData,
     );
   }
 }

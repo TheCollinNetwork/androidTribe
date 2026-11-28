@@ -1,26 +1,37 @@
 import 'package:flutter/material.dart';
 
-import '../../data/mock_data.dart';
 import '../../models/dashboard_models.dart';
+import '../../models/onboarding_data.dart';
+import '../../services/schedule_controller.dart';
 import '../../theme/app_colors.dart';
 import '../../theme/platform_colors.dart';
 import '../../utils/date_format.dart';
+import '../../utils/platforms.dart';
 import '../../widgets/app_card.dart';
 import '../../widgets/scheduled_post_tile.dart';
 import '../../widgets/screen_title.dart';
 import '../../widgets/section_label.dart';
+import '../schedule/schedule_sheets.dart';
 
 class CalendarTab extends StatefulWidget {
-  const CalendarTab({super.key});
+  final OnboardingData profile;
+  final ScheduleController schedule;
+
+  const CalendarTab({
+    super.key,
+    required this.profile,
+    required this.schedule,
+  });
 
   @override
-  State<CalendarTab> createState() => _CalendarTabState();
+  State<CalendarTab> createState() => CalendarTabState();
 }
 
-class _CalendarTabState extends State<CalendarTab> {
+class CalendarTabState extends State<CalendarTab> {
   late DateTime _visibleMonth;
   late DateTime _selected;
-  late final List<ScheduledPost> _posts;
+  late final List<String> _platforms =
+      orderedPlatforms(widget.profile.selectedPlatforms);
 
   @override
   void initState() {
@@ -28,13 +39,14 @@ class _CalendarTabState extends State<CalendarTab> {
     final now = DateTime.now();
     _visibleMonth = DateTime(now.year, now.month);
     _selected = DateTime(now.year, now.month, now.day);
-    _posts = MockData.scheduledPosts();
   }
 
-  List<ScheduledPost> _postsOn(DateTime day) {
-    final list = _posts.where((p) => isSameDay(p.time, day)).toList();
-    list.sort((a, b) => a.time.compareTo(b.time));
-    return list;
+  /// Jumps to [day] (used after scheduling from the Create tab).
+  void showDay(DateTime day) {
+    setState(() {
+      _visibleMonth = DateTime(day.year, day.month);
+      _selected = DateTime(day.year, day.month, day.day);
+    });
   }
 
   void _changeMonth(int delta) {
@@ -47,14 +59,40 @@ class _CalendarTabState extends State<CalendarTab> {
     });
   }
 
+  void _addPost() {
+    showAddScheduledPosts(
+      context,
+      controller: widget.schedule,
+      platforms: _platforms,
+      day: _selected,
+    );
+  }
+
+  void _openPost(ScheduledPost post) {
+    showEditScheduledPost(
+      context,
+      controller: widget.schedule,
+      platforms: _platforms,
+      post: post,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    // Rebuilds whenever a post is added, changed or deleted anywhere.
+    return ListenableBuilder(
+      listenable: widget.schedule,
+      builder: (context, _) => _buildContent(),
+    );
+  }
+
+  Widget _buildContent() {
     final year = _visibleMonth.year;
     final month = _visibleMonth.month;
     final leadingBlanks = DateTime(year, month, 1).weekday - 1; // Monday first
     final daysInMonth = DateTime(year, month + 1, 0).day;
     final weekCount = ((leadingBlanks + daysInMonth) / 7).ceil();
-    final selectedPosts = _postsOn(_selected);
+    final selectedPosts = widget.schedule.postsOn(_selected);
 
     return ListView(
       primary: false,
@@ -103,20 +141,27 @@ class _CalendarTabState extends State<CalendarTab> {
             ],
           ),
         const SizedBox(height: 20),
-        SectionLabel('${monthAbbrev(_selected.month)} ${_selected.day} · Scheduled'),
-        const SizedBox(height: 10),
+        SectionLabel(
+          '${monthAbbrev(_selected.month)} ${_selected.day} · Scheduled',
+          trailing: TextButton.icon(
+            onPressed: _addPost,
+            icon: const Icon(Icons.add, size: 18),
+            label: const Text('Add post'),
+          ),
+        ),
+        const SizedBox(height: 6),
         if (selectedPosts.isEmpty)
           const AppCard(
             child: Text(
-              'Nothing scheduled for this day. Use Create to make a post.',
-              style: TextStyle(color: AppColors.textSecondary, fontSize: 13),
+              'Nothing scheduled for this day. Tap Add post to schedule one, or make one in Create.',
+              style: TextStyle(color: AppColors.textSecondary, fontSize: 13, height: 1.4),
             ),
           )
         else
           for (final post in selectedPosts)
             Padding(
               padding: const EdgeInsets.only(bottom: 8),
-              child: ScheduledPostTile(post: post),
+              child: ScheduledPostTile(post: post, onTap: () => _openPost(post)),
             ),
       ],
     );
@@ -130,8 +175,12 @@ class _CalendarTabState extends State<CalendarTab> {
     final date = DateTime(_visibleMonth.year, _visibleMonth.month, day);
     final isSelected = isSameDay(date, _selected);
     final isToday = isSameDay(date, DateTime.now());
-    final platforms =
-        _postsOn(date).map((p) => p.platform).toSet().take(3).toList();
+    final platforms = widget.schedule
+        .postsOn(date)
+        .map((p) => p.platform)
+        .toSet()
+        .take(3)
+        .toList();
 
     return GestureDetector(
       behavior: HitTestBehavior.opaque,

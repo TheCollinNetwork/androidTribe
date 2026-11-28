@@ -27,3 +27,19 @@ String formatTime(DateTime t) {
 
 bool isSameDay(DateTime a, DateTime b) =>
     a.year == b.year && a.month == b.month && a.day == b.day;
+
+const List<String> _weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+
+/// "Sat, Nov 7"
+String formatDay(DateTime d) =>
+    '${_weekdays[d.weekday - 1]}, ${monthAbbrev(d.month)} ${d.day}';
+
+/// A sensible starting time for a new scheduled post on [day]: the next
+/// full hour if that's today, otherwise 6:00 PM.
+DateTime defaultScheduleTime(DateTime day) {
+  final now = DateTime.now();
+  if (isSameDay(day, now)) {
+    return DateTime(now.year, now.month, now.day, now.hour + 1);
+  }
+  return DateTime(day.year, day.month, day.day, 18);
+}

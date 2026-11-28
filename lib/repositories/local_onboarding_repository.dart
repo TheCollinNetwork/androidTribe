@@ -1,38 +1,43 @@
 import 'dart:convert';
 
-import 'package:shared_preferences/shared_preferences.dart';
-
 import '../models/onboarding_data.dart';
+import '../security/legacy_migration.dart';
+import '../security/secure_storage.dart';
 import 'onboarding_repository.dart';
 
-/// Saves onboarding data on-device using SharedPreferences.
-///
-/// This is a stand-in for a real backend. Data is stored as a JSON string
-/// under [_storageKey] in the device's local key-value store, so it
-/// persists across app restarts but never leaves the device.
+/// Saves the user's persona (stage name, writing samples, platforms, AI
+/// choice) in encrypted storage on this device. It never leaves the phone.
 class LocalOnboardingRepository implements OnboardingRepository {
-  static const _storageKey = 'onboarding_data';
+  final SecretStorage _storage;
+
+  LocalOnboardingRepository(this._storage);
+
+  static const _name = 'data_onboarding_v1';
+  static const _legacyName = 'onboarding_data'; // older plain-text location
 
   @override
-  Future<void> save(OnboardingData data) async {
-    final prefs = await SharedPreferences.getInstance();
-    final jsonString = jsonEncode(data.toJson());
-    await prefs.setString(_storageKey, jsonString);
-  }
+  Future<void> save(OnboardingData data) =>
+      _storage.write(_name, jsonEncode(data.toJson()));
 
   @override
   Future<OnboardingData?> load() async {
-    final prefs = await SharedPreferences.getInstance();
-    final jsonString = prefs.getString(_storageKey);
-    if (jsonString == null) return null;
+    final raw = await readWithMigration(
+      _storage,
+      name: _name,
+      legacyName: _legacyName,
+    );
+    if (raw == null) return null;
 
-    final map = jsonDecode(jsonString) as Map<String, dynamic>;
-    return OnboardingData.fromJson(map);
+    try {
+      return OnboardingData.fromJson(jsonDecode(raw) as Map<String, dynamic>);
+    } catch (_) {
+      return null; // unreadable save -> treated as "not set up yet"
+    }
   }
 
   @override
   Future<void> clear() async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.remove(_storageKey);
+    await _storage.delete(_name);
+    await const LegacyPrefs().remove(_legacyName);
   }
 }

@@ -1,6 +1,7 @@
 import '../models/dashboard_models.dart';
 
-/// SAMPLE DATA ONLY.
+/// SAMPLE DATA ONLY (analytics numbers and the dashboard charts).
+/// Scheduled posts are real and saved on the device; see ScheduleController.
 ///
 /// None of these numbers or posts are real - they exist so the dashboard
 /// has something to show while we build the screens. When you have a real
@@ -8,62 +9,6 @@ import '../models/dashboard_models.dart';
 /// OnboardingRepository).
 class MockData {
   MockData._();
-
-  /// Posts are placed relative to today so the calendar always has
-  /// something to show no matter what month you run the app in.
-  static List<ScheduledPost> scheduledPosts() {
-    final now = DateTime.now();
-    DateTime at(int dayOffset, int hour, int minute) =>
-        DateTime(now.year, now.month, now.day + dayOffset, hour, minute);
-
-    return [
-      ScheduledPost(
-        platform: 'Instagram',
-        caption: 'Reel · Midnight teaser',
-        time: at(0, 18, 0),
-      ),
-      ScheduledPost(
-        platform: 'TikTok',
-        caption: 'Behind the song',
-        time: at(0, 20, 30),
-      ),
-      ScheduledPost(
-        platform: 'X',
-        caption: 'Link in bio to stream',
-        time: at(0, 21, 15),
-      ),
-      ScheduledPost(
-        platform: 'Instagram',
-        caption: 'Story · Studio check-in',
-        time: at(-10, 17, 0),
-      ),
-      ScheduledPost(
-        platform: 'Instagram',
-        caption: 'Carousel · Lyric cards',
-        time: at(-7, 12, 0),
-      ),
-      ScheduledPost(
-        platform: 'TikTok',
-        caption: 'Dance challenge',
-        time: at(-7, 19, 0),
-      ),
-      ScheduledPost(
-        platform: 'YouTube',
-        caption: 'Short · Studio session',
-        time: at(-3, 16, 0),
-      ),
-      ScheduledPost(
-        platform: 'TikTok',
-        caption: 'Teaser clip',
-        time: at(4, 18, 0),
-      ),
-      ScheduledPost(
-        platform: 'Instagram',
-        caption: 'Reel · Release day',
-        time: at(7, 9, 0),
-      ),
-    ];
-  }
 
   static const double momentum = 0.68;
 

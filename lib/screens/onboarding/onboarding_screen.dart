@@ -6,6 +6,7 @@ import '../../theme/app_colors.dart';
 import '../../widgets/action_buttons.dart';
 import '../../widgets/app_input.dart';
 import '../../widgets/gradient_header.dart';
+import '../../security/redaction.dart';
 
 const String _headerTitle = 'TribeBuilder';
 
@@ -46,10 +47,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
 
   final List<_LlmOption> _llmOptions = const [
     _LlmOption('Claude', Color(0xFFB45CFF)),
-    _LlmOption('GPT-4', Color(0xFF10A37F)),
+    _LlmOption('ChatGPT', Color(0xFF10A37F)),
     _LlmOption('Gemini', Color(0xFF4285F4)),
-    _LlmOption('Llama', Color(0xFFF97316)),
-    _LlmOption('Other', Color(0xFF6B7280)),
   ];
 
   @override
@@ -90,7 +89,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         if (mounted) {
           setState(() => _isSaving = false);
           ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text('Could not save: $e')),
+            SnackBar(content: Text('Could not save: ${safeMessage(e)}')),
           );
         }
       }
@@ -419,7 +418,7 @@ class _LlmChoicePage extends StatelessWidget {
     return _PageScaffold(
       overline: 'Choose Your AI',
       title: 'Which LLM would you like to use?',
-      subtitle: 'This powers AI content creation. You can change this later in settings.',
+      subtitle: 'This powers AI content creation. You bring your own API key and add it after setup. You can change this later.',
       child: Column(
         children: options.map((option) {
           final isSelected = selected == option.name;

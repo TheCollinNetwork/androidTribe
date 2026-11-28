@@ -1,7 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:share_plus/share_plus.dart';
 
+import '../../models/dashboard_models.dart';
 import '../../models/onboarding_data.dart';
+import '../../models/llm_types.dart';
 import '../../services/post_generator.dart';
+import '../../services/schedule_controller.dart';
 import '../../theme/app_colors.dart';
 import '../../theme/platform_colors.dart';
 import '../../widgets/action_buttons.dart';
@@ -11,15 +16,39 @@ import '../../widgets/app_switch.dart';
 import '../../widgets/pill_chip.dart';
 import '../../widgets/platform_dot.dart';
 import '../../widgets/screen_title.dart';
+import '../../utils/date_format.dart';
+import '../../utils/platforms.dart';
+import '../../widgets/schedule_pickers.dart';
 import '../../widgets/section_label.dart';
+import '../../security/redaction.dart';
 
-enum _CreateStep { idea, review, hashtags, publish }
+enum _CreateStep { idea, review, hashtags, publish, export, schedule }
 
 class CreateTab extends StatefulWidget {
   final OnboardingData profile;
   final PostGenerator generator;
 
-  const CreateTab({super.key, required this.profile, required this.generator});
+  /// Whether an API key is saved for the active AI provider.
+  final bool hasKey;
+
+  /// Opens the "Add your key" screen.
+  final VoidCallback onOpenKeys;
+
+  /// Saved scheduled posts (shared with Calendar and the Dashboard).
+  final ScheduleController schedule;
+
+  /// Jumps to the Calendar tab on the given day.
+  final ValueChanged<DateTime> onViewCalendar;
+
+  const CreateTab({
+    super.key,
+    required this.profile,
+    required this.generator,
+    required this.hasKey,
+    required this.onOpenKeys,
+    required this.schedule,
+    required this.onViewCalendar,
+  });
 
   @override
   State<CreateTab> createState() => _CreateTabState();
@@ -31,6 +60,9 @@ class _CreateTabState extends State<CreateTab> {
 
   _CreateStep _step = _CreateStep.idea;
   bool _generating = false;
+  bool _suggesting = false;
+  bool _scheduling = false;
+  List<ScheduleSlot> _slots = [];
 
   List<String> _hashtags = [];
   final Set<String> _selectedTags = {};
@@ -41,7 +73,7 @@ class _CreateTabState extends State<CreateTab> {
   @override
   void initState() {
     super.initState();
-    _platforms = _orderedPlatforms(widget.profile.selectedPlatforms);
+    _platforms = orderedPlatforms(widget.profile.selectedPlatforms);
     _platformEnabled = {for (final p in _platforms) p: true};
     // Rebuild as the user types so the Generate button enables/disables.
     _ideaController.addListener(() => setState(() {}));
@@ -54,22 +86,23 @@ class _CreateTabState extends State<CreateTab> {
     super.dispose();
   }
 
-  /// Keep a stable, familiar order; fall back to a default set if the
-  /// user somehow has none selected.
-  List<String> _orderedPlatforms(Set<String> selected) {
-    const known = [
-      'Instagram',
-      'TikTok',
-      'X / Twitter',
-      'YouTube',
-      'Facebook',
-      'Threads',
-    ];
-    final list = known.where(selected.contains).toList();
-    list.addAll(selected.where((p) => !known.contains(p)));
-    return list.isEmpty
-        ? ['Instagram', 'TikTok', 'X / Twitter', 'YouTube']
-        : list;
+
+  void _showError(
+    String message, {
+    String? actionLabel,
+    VoidCallback? onAction,
+  }) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(message),
+          duration: const Duration(seconds: 6),
+          action: (actionLabel != null && onAction != null)
+              ? SnackBarAction(label: actionLabel, onPressed: onAction)
+              : null,
+        ),
+      );
   }
 
   Future<void> _generate() async {
@@ -88,25 +121,44 @@ class _CreateTabState extends State<CreateTab> {
         _generating = false;
         _step = _CreateStep.review;
       });
+    } on MissingKeyException catch (e) {
+      if (!mounted) return;
+      setState(() => _generating = false);
+      _showError(e.message, actionLabel: 'Add key', onAction: widget.onOpenKeys);
+    } on LlmException catch (e) {
+      if (!mounted) return;
+      setState(() => _generating = false);
+      _showError(e.message);
     } catch (e) {
       if (!mounted) return;
       setState(() => _generating = false);
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Could not generate a post: $e')),
-      );
+      _showError('Could not generate a post: ${safeMessage(e)}');
     }
   }
 
-  void _goToHashtags() {
-    final tags = widget.generator.suggestHashtags(
-      idea: _ideaController.text,
-      profile: widget.profile,
-    );
+  Future<List<String>> _loadHashtags() async {
+    try {
+      return await widget.generator.suggestHashtags(
+        idea: _ideaController.text,
+        post: _postController.text,
+        profile: widget.profile,
+      );
+    } catch (_) {
+      return fallbackHashtags(widget.profile);
+    }
+  }
+
+  Future<void> _goToHashtags() async {
+    if (_suggesting) return;
+    setState(() => _suggesting = true);
+    final tags = await _loadHashtags();
+    if (!mounted) return;
     setState(() {
       _hashtags = tags;
       _selectedTags
         ..clear()
         ..addAll(tags);
+      _suggesting = false;
       _step = _CreateStep.hashtags;
     });
   }
@@ -131,19 +183,39 @@ class _CreateTabState extends State<CreateTab> {
           _step = _CreateStep.review;
         case _CreateStep.publish:
           _step = _CreateStep.hashtags;
+        case _CreateStep.export:
+          _step = _CreateStep.publish;
+        case _CreateStep.schedule:
+          _step = _CreateStep.publish;
       }
     });
   }
 
-  /// There's no publishing backend yet, so finishing the flow just tells
-  /// the user that and resets the screen.
-  void _finish(String message) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(message)),
-    );
+  void _startOver() {
     _ideaController.clear();
     _postController.clear();
     setState(() => _step = _CreateStep.idea);
+  }
+
+  Future<void> _copyCaption() async {
+    await Clipboard.setData(ClipboardData(text: _postController.text.trim()));
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        const SnackBar(content: Text('Caption copied. Paste it into your post.')),
+      );
+  }
+
+  Future<void> _shareCaption() async {
+    try {
+      await SharePlus.instance.share(
+        ShareParams(text: _postController.text.trim()),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      _showError('Could not open the share sheet: ${safeMessage(e)}');
+    }
   }
 
   @override
@@ -153,6 +225,8 @@ class _CreateTabState extends State<CreateTab> {
       _CreateStep.review => _buildReview(),
       _CreateStep.hashtags => _buildHashtags(),
       _CreateStep.publish => _buildPublish(),
+      _CreateStep.export => _buildExport(),
+      _CreateStep.schedule => _buildSchedule(),
     };
 
     return SingleChildScrollView(
@@ -175,6 +249,26 @@ class _CreateTabState extends State<CreateTab> {
       children: [
         const ScreenTitle('New post'),
         const SizedBox(height: 20),
+        if (!widget.hasKey) ...[
+          AppCard(
+            borderColor: AppColors.accentPurple.withValues(alpha: 0.6),
+            child: Row(
+              children: [
+                const Expanded(
+                  child: Text(
+                    'Add your own AI key to generate posts.',
+                    style: TextStyle(color: Colors.white, fontSize: 13),
+                  ),
+                ),
+                TextButton(
+                  onPressed: widget.onOpenKeys,
+                  child: const Text('Add key'),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 16),
+        ],
         const SectionLabel('Your idea'),
         const SizedBox(height: 10),
         TextField(
@@ -194,27 +288,31 @@ class _CreateTabState extends State<CreateTab> {
         const SizedBox(height: 22),
         const SectionLabel('Will post to'),
         const SizedBox(height: 10),
-        Wrap(
-          spacing: 16,
-          runSpacing: 8,
-          children: [
-            for (final p in _platforms)
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  PlatformDot(p, size: 10),
-                  const SizedBox(width: 6),
-                  Text(
-                    platformLabel(p),
-                    style: const TextStyle(
-                      color: AppColors.textSecondary,
-                      fontSize: 12.5,
-                    ),
-                  ),
-                ],
+        _platformSummary(_platforms),
+      ],
+    );
+  }
+
+  Widget _platformSummary(List<String> platforms) {
+    return Wrap(
+      spacing: 16,
+      runSpacing: 8,
+      children: [
+        for (final p in platforms)
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              PlatformDot(p, size: 10),
+              const SizedBox(width: 6),
+              Text(
+                platformLabel(p),
+                style: const TextStyle(
+                  color: AppColors.textSecondary,
+                  fontSize: 12.5,
+                ),
               ),
-          ],
-        ),
+            ],
+          ),
       ],
     );
   }
@@ -222,6 +320,7 @@ class _CreateTabState extends State<CreateTab> {
   // ---- Step 2: review / edit / regenerate -------------------------------
 
   Widget _buildReview() {
+    final busy = _generating || _suggesting;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -255,19 +354,20 @@ class _CreateTabState extends State<CreateTab> {
               child: SecondaryButton(
                 label: _generating ? 'Working...' : 'Regenerate',
                 icon: Icons.refresh,
-                onPressed: _generating ? null : _generate,
+                onPressed: busy ? null : _generate,
               ),
             ),
             const SizedBox(width: 10),
             Expanded(
               child: GradientButton(
                 label: 'Looks great',
-                onPressed: _generating ? null : _goToHashtags,
+                loading: _suggesting,
+                onPressed: busy ? null : _goToHashtags,
               ),
             ),
           ],
         ),
-        _backButton(),
+        _textButton('Back', _back),
       ],
     );
   }
@@ -320,21 +420,16 @@ class _CreateTabState extends State<CreateTab> {
               : 'Add $count hashtags',
           onPressed: count == 0 ? null : _addHashtags,
         ),
-        Center(
-          child: TextButton(
-            onPressed: () => setState(() => _step = _CreateStep.publish),
-            child: const Text(
-              'Skip hashtags',
-              style: TextStyle(color: AppColors.textSecondary),
-            ),
-          ),
+        _textButton(
+          'Skip hashtags',
+          () => setState(() => _step = _CreateStep.publish),
         ),
-        _backButton(),
+        _textButton('Back', _back),
       ],
     );
   }
 
-  // ---- Step 4: choose platforms, post or schedule ------------------------
+  // ---- Step 4: choose platforms -----------------------------------------
 
   Widget _buildPublish() {
     final count = _platformEnabled.values.where((on) => on).length;
@@ -375,37 +470,239 @@ class _CreateTabState extends State<CreateTab> {
           ),
         const SizedBox(height: 8),
         GradientButton(
-          label: count == 0 ? 'Choose a platform' : 'Post to $count platform$plural',
+          label: count == 0
+              ? 'Choose a platform'
+              : 'Share to $count platform$plural',
           onPressed: count == 0
               ? null
-              : () => _finish(
-                    "Demo only: this would post to $count platform$plural. "
-                    "Publishing isn't connected yet.",
-                  ),
+              : () => setState(() => _step = _CreateStep.export),
         ),
-        Center(
-          child: TextButton(
-            onPressed: () => _finish(
-              "Demo only: scheduling isn't connected yet.",
-            ),
-            child: const Text(
-              'or Schedule to post later',
-              style: TextStyle(color: AppColors.textSecondary),
-            ),
-          ),
-        ),
-        _backButton(),
+        _textButton('or Schedule for later', _startScheduling),
+        _textButton('Back', _back),
       ],
     );
   }
 
-  Widget _backButton() {
+  // ---- Step 5: export ---------------------------------------------------
+
+  Widget _buildExport() {
+    final text = _postController.text.trim();
+    final selected =
+        _platforms.where((p) => _platformEnabled[p] ?? false).toList();
+    final overX = selected.any((p) => platformLabel(p) == 'X') &&
+        text.length > 280;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const ScreenTitle('Share your post'),
+        const SizedBox(height: 6),
+        const Text(
+          "Direct posting to your accounts isn't connected yet. Copy the caption or send it to an app, then finish the post there.",
+          style: TextStyle(
+            color: AppColors.textSecondary,
+            fontSize: 12.5,
+            height: 1.4,
+          ),
+        ),
+        const SizedBox(height: 18),
+        const SectionLabel('Your post'),
+        const SizedBox(height: 10),
+        AppCard(
+          child: SizedBox(
+            width: double.infinity,
+            child: Text(
+              text,
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 14,
+                height: 1.4,
+              ),
+            ),
+          ),
+        ),
+        if (overX) ...[
+          const SizedBox(height: 8),
+          Text(
+            'Heads up: X limits posts to 280 characters (longer with some plans). Yours is ${text.length}.',
+            style: const TextStyle(
+              color: Color(0xFFFFB020),
+              fontSize: 12,
+              height: 1.4,
+            ),
+          ),
+        ],
+        const SizedBox(height: 18),
+        const SectionLabel('Going to'),
+        const SizedBox(height: 10),
+        _platformSummary(selected),
+        const SizedBox(height: 20),
+        GradientButton(
+          label: 'Copy caption',
+          icon: Icons.copy,
+          onPressed: text.isEmpty ? null : _copyCaption,
+        ),
+        const SizedBox(height: 10),
+        SecondaryButton(
+          label: 'Share...',
+          icon: Icons.share,
+          onPressed: text.isEmpty ? null : _shareCaption,
+        ),
+        _textButton('Done. Start a new post', _startOver),
+        _textButton('Back', _back),
+      ],
+    );
+  }
+
+  // ---- Step 6: schedule -------------------------------------------------
+
+  void _startScheduling() {
+    final now = DateTime.now();
+    final when = defaultScheduleTime(DateTime(now.year, now.month, now.day + 1));
+    setState(() {
+      _slots = [
+        for (final p in _platforms)
+          ScheduleSlot(
+            platform: p,
+            enabled: _platformEnabled[p] ?? false,
+            when: when,
+          ),
+      ];
+      _step = _CreateStep.schedule;
+    });
+  }
+
+  Future<void> _scheduleAll() async {
+    final caption = _postController.text.trim();
+    final active = _slots.where((s) => s.enabled).toList();
+    if (caption.isEmpty || active.isEmpty || _scheduling) return;
+
+    setState(() => _scheduling = true);
+    try {
+      final posts = [
+        for (final s in active)
+          ScheduledPost.create(platform: s.platform, caption: caption, time: s.when),
+      ];
+      await widget.schedule.add(posts);
+      if (!mounted) return;
+
+      final earliest = posts
+          .map((p) => p.time)
+          .reduce((a, b) => a.isBefore(b) ? a : b);
+      final count = posts.length;
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            content: Text(count == 1 ? 'Scheduled 1 post.' : 'Scheduled $count posts.'),
+            action: SnackBarAction(
+              label: 'View calendar',
+              onPressed: () => widget.onViewCalendar(earliest),
+            ),
+          ),
+        );
+
+      _ideaController.clear();
+      _postController.clear();
+      setState(() {
+        _scheduling = false;
+        _step = _CreateStep.idea;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _scheduling = false);
+      _showError('Could not save the schedule: ${safeMessage(e)}');
+    }
+  }
+
+  Widget _buildSchedule() {
+    final text = _postController.text.trim();
+    final active = _slots.where((s) => s.enabled).toList();
+    final count = active.length;
+    final hasPast = active.any((s) => !s.when.isAfter(DateTime.now()));
+    final overX = active.any((s) => platformLabel(s.platform) == 'X') &&
+        text.length > 280;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const ScreenTitle('Schedule your post'),
+        const SizedBox(height: 6),
+        const Text(
+          'Pick a day and time for each platform. Scheduled posts are saved on this device and show up in Calendar.',
+          style: TextStyle(
+            color: AppColors.textSecondary,
+            fontSize: 12.5,
+            height: 1.4,
+          ),
+        ),
+        const SizedBox(height: 18),
+        const SectionLabel('Your post'),
+        const SizedBox(height: 10),
+        AppCard(
+          child: SizedBox(
+            width: double.infinity,
+            child: Text(
+              text,
+              maxLines: 4,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(color: Colors.white, fontSize: 14, height: 1.4),
+            ),
+          ),
+        ),
+        const SizedBox(height: 18),
+        const SectionLabel('When'),
+        const SizedBox(height: 10),
+        ScheduleSlotList(
+          slots: _slots,
+          onChanged: (slots) => setState(() => _slots = slots),
+        ),
+        if (count > 1)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton(
+              onPressed: () => setState(() => _slots = sameTimeForAll(_slots)),
+              child: const Text('Use the same time for all'),
+            ),
+          ),
+        if (hasPast)
+          const Padding(
+            padding: EdgeInsets.only(bottom: 8),
+            child: Text(
+              'Pick a time in the future for every platform that is turned on.',
+              style: TextStyle(color: Color(0xFFFFB020), fontSize: 12, height: 1.4),
+            ),
+          ),
+        if (overX)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Text(
+              'Heads up: X limits posts to 280 characters (longer with some plans). Yours is ${text.length}.',
+              style: const TextStyle(color: Color(0xFFFFB020), fontSize: 12, height: 1.4),
+            ),
+          ),
+        const SizedBox(height: 6),
+        GradientButton(
+          label: count == 0
+              ? 'Choose a platform'
+              : count == 1
+                  ? 'Schedule 1 post'
+                  : 'Schedule $count posts',
+          loading: _scheduling,
+          onPressed: (count == 0 || hasPast || _scheduling) ? null : _scheduleAll,
+        ),
+        _textButton('Back', _back),
+      ],
+    );
+  }
+
+  Widget _textButton(String label, VoidCallback onPressed) {
     return Center(
       child: TextButton(
-        onPressed: _back,
-        child: const Text(
-          'Back',
-          style: TextStyle(color: AppColors.textSecondary),
+        onPressed: onPressed,
+        child: Text(
+          label,
+          style: const TextStyle(color: AppColors.textSecondary),
         ),
       ),
     );

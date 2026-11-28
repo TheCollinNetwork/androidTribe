@@ -8,15 +8,18 @@ import 'app_card.dart';
 import 'platform_dot.dart';
 
 /// One scheduled post: platform dot, platform + caption, time on the right.
-/// Used by both Today's Queue and the Calendar.
+/// Used by both Today's Queue and the Calendar. Tap to open it.
 class ScheduledPostTile extends StatelessWidget {
   final ScheduledPost post;
+  final VoidCallback? onTap;
 
-  const ScheduledPostTile({super.key, required this.post});
+  const ScheduledPostTile({super.key, required this.post, this.onTap});
 
   @override
   Widget build(BuildContext context) {
+    final due = !post.time.isAfter(DateTime.now());
     return AppCard(
+      onTap: onTap,
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       child: Row(
         children: [
@@ -36,7 +39,7 @@ class ScheduledPostTile extends StatelessWidget {
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  post.caption,
+                  post.caption.replaceAll('\n', ' '),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
@@ -48,9 +51,24 @@ class ScheduledPostTile extends StatelessWidget {
             ),
           ),
           const SizedBox(width: 8),
-          Text(
-            formatTime(post.time),
-            style: const TextStyle(color: Colors.white, fontSize: 12.5),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                formatTime(post.time),
+                style: const TextStyle(color: Colors.white, fontSize: 12.5),
+              ),
+              if (due)
+                const Text(
+                  'Due',
+                  style: TextStyle(
+                    color: Color(0xFFFFB020),
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+            ],
           ),
         ],
       ),

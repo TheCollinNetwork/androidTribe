@@ -2,24 +2,35 @@ import '../models/onboarding_data.dart';
 
 /// Turns a post idea into a draft caption + hashtag suggestions.
 ///
-/// The Create tab only talks to this interface. Today it's backed by
-/// [StubPostGenerator]; when the "Add your key" step exists, write an
-/// LLM-backed implementation (using the provider the user picked in
-/// onboarding) and pass it to DashboardShell instead.
+/// The Create tab only talks to this interface. The real implementation is
+/// LlmPostGenerator (uses the user's own API key); StubPostGenerator below
+/// is an offline stand-in for demos and tests.
 abstract class PostGenerator {
   Future<String> generate({
     required String idea,
     required OnboardingData profile,
   });
 
-  List<String> suggestHashtags({
+  Future<List<String>> suggestHashtags({
     required String idea,
+    required String post,
     required OnboardingData profile,
   });
 }
 
-/// PLACEHOLDER - does not call any AI. It echoes the idea back with a
-/// canned closing line so the Create flow can be tried end to end.
+/// Generic hashtags used when the AI can't suggest any.
+List<String> fallbackHashtags(OnboardingData profile) {
+  final handle = profile.stageName.replaceAll(RegExp(r'[^A-Za-z0-9]'), '');
+  return [
+    '#NewMusic',
+    '#IndieArtist',
+    '#OutNow',
+    '#NewSingle',
+    if (handle.isNotEmpty) '#$handle',
+  ];
+}
+
+/// Does NOT call any AI. Echoes the idea back with a canned closing line.
 class StubPostGenerator implements PostGenerator {
   int _calls = 0;
 
@@ -41,17 +52,11 @@ class StubPostGenerator implements PostGenerator {
   }
 
   @override
-  List<String> suggestHashtags({
+  Future<List<String>> suggestHashtags({
     required String idea,
+    required String post,
     required OnboardingData profile,
-  }) {
-    final handle = profile.stageName.replaceAll(RegExp(r'[^A-Za-z0-9]'), '');
-    return [
-      '#NewMusic',
-      '#IndieArtist',
-      '#OutNow',
-      '#NewSingle',
-      if (handle.isNotEmpty) '#$handle',
-    ];
+  }) async {
+    return fallbackHashtags(profile);
   }
 }

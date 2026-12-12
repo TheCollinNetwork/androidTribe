@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:share_plus/share_plus.dart';
+import '../../utils/schedule_copy.dart';
 
 import '../../models/dashboard_models.dart';
 import '../../models/onboarding_data.dart';
@@ -269,7 +270,7 @@ class _CreateTabState extends State<CreateTab> {
           ),
           const SizedBox(height: 16),
         ],
-        const SectionLabel('Your idea'),
+        const SectionLabel('Writing for'),
         const SizedBox(height: 10),
         TextField(
           controller: _ideaController,
@@ -477,7 +478,7 @@ class _CreateTabState extends State<CreateTab> {
               ? null
               : () => setState(() => _step = _CreateStep.export),
         ),
-        _textButton('or Schedule for later', _startScheduling),
+        _textButton('or Set a reminder for later', _startScheduling),
         _textButton('Back', _back),
       ],
     );
@@ -577,6 +578,10 @@ class _CreateTabState extends State<CreateTab> {
     final active = _slots.where((s) => s.enabled).toList();
     if (caption.isEmpty || active.isEmpty || _scheduling) return;
 
+    final remindersOn = await widget.schedule.remindersOn();
+      
+      
+
     setState(() => _scheduling = true);
     try {
       final posts = [
@@ -594,7 +599,7 @@ class _CreateTabState extends State<CreateTab> {
         ..hideCurrentSnackBar()
         ..showSnackBar(
           SnackBar(
-            content: Text(count == 1 ? 'Scheduled 1 post.' : 'Scheduled $count posts.'),
+            content: Text(scheduledMessage(count, remindersOn)),
             action: SnackBarAction(
               label: 'View calendar',
               onPressed: () => widget.onViewCalendar(earliest),
@@ -626,10 +631,10 @@ class _CreateTabState extends State<CreateTab> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const ScreenTitle('Schedule your post'),
+                const ScreenTitle('Set a reminder'),
         const SizedBox(height: 6),
         const Text(
-          'Pick a day and time for each platform. Scheduled posts are saved on this device and show up in Calendar.',
+          'Pick a day and time for each platform. $scheduleExplainer',
           style: TextStyle(
             color: AppColors.textSecondary,
             fontSize: 12.5,

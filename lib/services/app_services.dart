@@ -10,6 +10,7 @@ import 'platform_credentials.dart';
 import 'post_generator.dart';
 import 'schedule_controller.dart';
 import 'schedule_repository.dart';
+import 'reminder_scheduler.dart';
 
 /// Builds and owns every service the app uses, in one place.
 ///
@@ -43,15 +44,16 @@ class AppServices {
     final secure = storage ?? SecureStorage();
     final client = LlmClient();
     final keys = SecureKeyStore(secure);
+    final reminders = LocalReminderScheduler();
     return AppServices._(
       storage: secure,
       onboarding: LocalOnboardingRepository(secure),
       keys: keys,
       platforms: SecurePlatformCredentialStore(secure),
-      schedule: ScheduleController(LocalScheduleRepository(secure)),
+      schedule: ScheduleController(LocalScheduleRepository(secure), reminders),
       generator: LlmPostGenerator(keyStore: keys, client: client),
       keyTester: KeyTester(client),
-      eraser: DataEraser(secure),
+      eraser: DataEraser(secure, reminders),
       client: client,
     );
   }

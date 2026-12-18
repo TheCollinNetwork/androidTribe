@@ -299,10 +299,10 @@ class _ArtistNamePage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return _PageScaffold(
-      overline: 'Stage Name',
-      title: "What's your stage name?",
-      subtitle: "We'll use this to personalize everything going forward.",
+        return _PageScaffold(
+      overline: 'Your Platforms',
+      title: 'Which platforms do they use?',
+      subtitle: 'Pick where you post. We\'ll write for each one, and you copy or share the result. Select all that apply.',
       child: TextField(
         controller: controller,
         onChanged: (_) => onChanged(),

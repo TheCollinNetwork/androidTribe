@@ -109,7 +109,7 @@ class _ConnectedAccountsScreenState extends State<ConnectedAccountsScreen> {
           children: [
             GradientHeader(
               title: 'Connected accounts',
-              subtitle: 'Link your accounts to post directly.',
+              subtitle: 'Save keys now for when direct posting arrives.',
               onBack: () => Navigator.of(context).pop(),
             ),
             Expanded(

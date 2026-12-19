@@ -15,21 +15,43 @@ class LlmPostGenerator implements PostGenerator {
 
   LlmPostGenerator({required this.keyStore, required this.client});
 
-  @override
+    @override
   Future<String> generate({
     required String idea,
     required OnboardingData profile,
   }) async {
     final config = await _loadConfig(profile);
-    final reply = await client.completeWithFallback(
+    final system = _systemPrompt(profile);
+
+    var reply = await client.completeWithFallback(
       provider: config.provider,
       apiKey: config.apiKey,
       models: config.models,
-      system: _systemPrompt(profile),
-      prompt: 'Write one post about this idea:\n${idea.trim()}',
+      system: system,
+      prompt: _userPrompt(idea),
     );
+    var text = _stripQuotes(reply.text);
+
+    // The model sometimes just repeats the idea. Try once more, firmly.
+    if (_isEcho(text, idea)) {
+      reply = await client.completeWithFallback(
+        provider: config.provider,
+        apiKey: config.apiKey,
+        models: config.models,
+        system: system,
+        prompt: _userPrompt(idea, retry: true),
+      );
+      text = _stripQuotes(reply.text);
+    }
+
+    if (_isEcho(text, idea)) {
+      throw const LlmException(
+        'The AI sent your idea back unchanged. Tap Generate to try again.',
+      );
+    }
+
     await _rememberModel(config, reply.model);
-    return _stripQuotes(reply.text);
+    return text;
   }
 
   @override
@@ -103,6 +125,7 @@ ${samples.isEmpty ? '(none provided)' : samples}
 
 Rules:
 - Reply with the post text only. No introduction, no explanation, no surrounding quotation marks.
+- The idea you are given is raw material. Never return it unchanged; always write a new post.
 - Do not add hashtags. They are added separately.
 - Keep it short enough to work on ${platforms.isEmpty ? 'social media' : platforms}.
 ''';
@@ -116,6 +139,31 @@ Rules:
     return t;
   }
 }
+
+  String _userPrompt(String idea, {bool retry = false}) {
+    final base = 'Here is a rough idea from the artist. It is a note, not the '
+        'finished post. Write a NEW, finished social media post based on it, '
+        'in the artist\'s voice. Do not repeat the idea word for word.\n\n'
+        'Idea:\n${idea.trim()}';
+    return retry
+        ? '$base\n\nYour last reply just repeated the idea. Rewrite it as a '
+            'real post with your own wording.'
+        : base;
+  }
+
+  String _normalize(String s) => s
+      .toLowerCase()
+      .replaceAll(RegExp(r'[^a-z0-9\s]'), '')
+      .replaceAll(RegExp(r'\s+'), ' ')
+      .trim();
+
+  /// True when the reply is the idea again, with at most a little added.
+  bool _isEcho(String reply, String idea) {
+    final r = _normalize(reply);
+    final i = _normalize(idea);
+    if (i.isEmpty) return false;
+    return r == i || (r.contains(i) && r.length < i.length * 1.25);
+  }
 
 class _Config {
   final LlmProvider provider;

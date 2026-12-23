@@ -7,6 +7,7 @@ import '../../services/schedule_controller.dart';
 import '../../theme/app_colors.dart';
 import '../../theme/platform_colors.dart';
 import '../../utils/date_format.dart';
+import '../../utils/schedule_copy.dart';
 import '../../widgets/action_buttons.dart';
 import '../../widgets/app_input.dart';
 import '../../widgets/pill_chip.dart';
@@ -17,8 +18,8 @@ import '../../security/redaction.dart';
 
 const Color _amber = Color(0xFFFFB020);
 
-/// Bottom sheet for scheduling new posts on a day: type a caption, then give
-/// each platform its own day and time.
+/// Bottom sheet for setting reminders for new posts on a day: type a
+/// caption, then give each platform its own day and time.
 Future<void> showAddScheduledPosts(
   BuildContext context, {
   required ScheduleController controller,
@@ -162,13 +163,10 @@ class _AddSheetState extends State<_AddSheet> {
     });
     try {
       await widget.controller.add(posts);
+      final remindersOn = await widget.controller.remindersOn();
       navigator.pop();
       messenger.showSnackBar(
-        SnackBar(
-          content: Text(
-            posts.length == 1 ? 'Scheduled 1 post.' : 'Scheduled ${posts.length} posts.',
-          ),
-        ),
+        SnackBar(content: Text(scheduledMessage(posts.length, remindersOn))),
       );
     } catch (e) {
       if (!mounted) return;
@@ -185,7 +183,16 @@ class _AddSheetState extends State<_AddSheet> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const ScreenTitle('Schedule a post'),
+        const ScreenTitle('Set a reminder'),
+        const SizedBox(height: 6),
+        const Text(
+          scheduleExplainer,
+          style: TextStyle(
+            color: AppColors.textSecondary,
+            fontSize: 12.5,
+            height: 1.4,
+          ),
+        ),
         const SizedBox(height: 16),
         const SectionLabel('Caption'),
         const SizedBox(height: 10),
@@ -230,11 +237,7 @@ class _AddSheetState extends State<_AddSheet> {
           ),
         const SizedBox(height: 6),
         GradientButton(
-          label: count == 0
-              ? 'Choose a platform'
-              : count == 1
-                  ? 'Schedule 1 post'
-                  : 'Schedule $count posts',
+          label: scheduleButtonLabel(count),
           loading: _saving,
           onPressed: _canSave ? _save : null,
         ),
@@ -317,9 +320,9 @@ class _EditSheetState extends State<_EditSheet> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: const Text('Delete this scheduled post?'),
+        title: const Text('Delete this reminder?'),
         content: Text(
-          'It will be removed from ${platformLabel(widget.post.platform)} on ${formatDay(widget.post.time)}.',
+          'The saved post and its reminder for ${platformLabel(widget.post.platform)} on ${formatDay(widget.post.time)} will be removed.',
         ),
         actions: [
           TextButton(
@@ -343,7 +346,7 @@ class _EditSheetState extends State<_EditSheet> {
     try {
       await widget.controller.remove(widget.post.id);
       navigator.pop();
-      messenger.showSnackBar(const SnackBar(content: Text('Scheduled post deleted.')));
+      messenger.showSnackBar(const SnackBar(content: Text('Reminder deleted.')));
     } catch (e) {
       if (!mounted) return;
       setState(() {
@@ -396,7 +399,7 @@ class _EditSheetState extends State<_EditSheet> {
           ],
         ),
         const SizedBox(height: 18),
-        const SectionLabel('When'),
+        const SectionLabel('Remind me at'),
         const SizedBox(height: 10),
         DateTimeButtons(
           value: _when,
@@ -468,7 +471,7 @@ class _EditSheetState extends State<_EditSheet> {
           child: TextButton(
             onPressed: _busy ? null : _delete,
             child: const Text(
-              'Delete scheduled post',
+              'Delete reminder',
               style: TextStyle(color: AppColors.gradientStart),
             ),
           ),

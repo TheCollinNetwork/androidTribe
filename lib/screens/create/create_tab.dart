@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:share_plus/share_plus.dart';
-import '../../utils/schedule_copy.dart';
 
 import '../../models/dashboard_models.dart';
 import '../../models/onboarding_data.dart';
@@ -19,6 +18,7 @@ import '../../widgets/platform_dot.dart';
 import '../../widgets/screen_title.dart';
 import '../../utils/date_format.dart';
 import '../../utils/platforms.dart';
+import '../../utils/schedule_copy.dart';
 import '../../widgets/schedule_pickers.dart';
 import '../../widgets/section_label.dart';
 import '../../security/redaction.dart';
@@ -270,7 +270,7 @@ class _CreateTabState extends State<CreateTab> {
           ),
           const SizedBox(height: 16),
         ],
-        const SectionLabel('Writing for'),
+        const SectionLabel('Your idea'),
         const SizedBox(height: 10),
         TextField(
           controller: _ideaController,
@@ -287,7 +287,7 @@ class _CreateTabState extends State<CreateTab> {
           onPressed: canGenerate ? _generate : null,
         ),
         const SizedBox(height: 22),
-        const SectionLabel('Will post to'),
+        const SectionLabel('Writing for'),
         const SizedBox(height: 10),
         _platformSummary(_platforms),
       ],
@@ -555,7 +555,7 @@ class _CreateTabState extends State<CreateTab> {
     );
   }
 
-  // ---- Step 6: schedule -------------------------------------------------
+  // ---- Step 6: reminders ------------------------------------------------
 
   void _startScheduling() {
     final now = DateTime.now();
@@ -578,10 +578,6 @@ class _CreateTabState extends State<CreateTab> {
     final active = _slots.where((s) => s.enabled).toList();
     if (caption.isEmpty || active.isEmpty || _scheduling) return;
 
-    final remindersOn = await widget.schedule.remindersOn();
-      
-      
-
     setState(() => _scheduling = true);
     try {
       final posts = [
@@ -589,6 +585,7 @@ class _CreateTabState extends State<CreateTab> {
           ScheduledPost.create(platform: s.platform, caption: caption, time: s.when),
       ];
       await widget.schedule.add(posts);
+      final remindersOn = await widget.schedule.remindersOn();
       if (!mounted) return;
 
       final earliest = posts
@@ -616,7 +613,7 @@ class _CreateTabState extends State<CreateTab> {
     } catch (e) {
       if (!mounted) return;
       setState(() => _scheduling = false);
-      _showError('Could not save the schedule: ${safeMessage(e)}');
+      _showError('Could not save the reminder: ${safeMessage(e)}');
     }
   }
 
@@ -631,7 +628,7 @@ class _CreateTabState extends State<CreateTab> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-                const ScreenTitle('Set a reminder'),
+        const ScreenTitle('Set a reminder'),
         const SizedBox(height: 6),
         const Text(
           'Pick a day and time for each platform. $scheduleExplainer',
@@ -688,11 +685,7 @@ class _CreateTabState extends State<CreateTab> {
           ),
         const SizedBox(height: 6),
         GradientButton(
-          label: count == 0
-              ? 'Choose a platform'
-              : count == 1
-                  ? 'Schedule 1 post'
-                  : 'Schedule $count posts',
+          label: scheduleButtonLabel(count),
           loading: _scheduling,
           onPressed: (count == 0 || hasPast || _scheduling) ? null : _scheduleAll,
         ),

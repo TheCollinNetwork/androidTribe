@@ -300,9 +300,9 @@ class _ArtistNamePage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
         return _PageScaffold(
-      overline: 'Your Platforms',
-      title: 'Which platforms do they use?',
-      subtitle: 'Pick where you post. We\'ll write for each one, and you copy or share the result. Select all that apply.',
+      overline: 'Stage Name',
+      title: "What's your stage name?",
+      subtitle: "We'll use this to personalize everything going forward.",
       child: TextField(
         controller: controller,
         onChanged: (_) => onChanged(),
@@ -352,9 +352,9 @@ class _SocialPlatformsPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return _PageScaffold(
-      overline: 'Connect Platforms',
+      overline: 'Your Platforms',
       title: 'Which platforms do they use?',
-      subtitle: 'Link accounts to post directly. Select all that apply.',
+      subtitle: 'Pick where you post. You copy or share each post yourself. Select all that apply.',
       child: Wrap(
         spacing: 10,
         runSpacing: 10,
